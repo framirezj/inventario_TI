@@ -1,0 +1,152 @@
+# Ejemplos de peticiones para la API de inventario (extensión "REST Client" de VS Code / JetBrains HTTP Client).
+# Con el backend levantado (uvicorn app.main:app --reload) y la base sembrada (python seed.py --reset).
+# Ejecuta las peticiones en orden: la variable token se toma de la respuesta del login.
+# Nota: estos ejemplos modifican datos; si quieres volver al estado inicial: python seed.py --reset
+
+@base = http://127.0.0.1:8000
+@user = admin
+@pin = 1234
+
+### 0. Información de la API (público)
+GET {{base}}/
+
+### 1. Login (form-urlencoded: password = PIN) -> guarda el token
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username={{user}}&password={{pin}}
+
+### 2. Usuario actual
+GET {{base}}/auth/me
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 3. Listar facturas (filtros: estado, proveedor_id)
+GET {{base}}/facturas?estado=abierta
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 4. Detalle de la factura abierta del seed (F-0002, id 2)
+GET {{base}}/facturas/2
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 5. Agregar la serie que falta al router (línea 7 de la factura 2)
+POST {{base}}/facturas/2/lineas/7/series
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"numeros": ["SN-RTR-0002"]}
+
+### 6. Cerrar la factura 2 -> crea unidades, movimientos entrada y existencias
+POST {{base}}/facturas/2/cerrar
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 7. Existencias (solo con stock)
+GET {{base}}/stock?solo_con_stock=true
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 8. Productos bajo mínimo
+GET {{base}}/stock/bajo-minimo
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 9. Kardex del tóner (producto 8)
+GET {{base}}/productos/8/kardex
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 10. Unidades asignadas
+GET {{base}}/unidades?estado=asignado
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 11. Transferir 2 mouse USB de Nivel 2 (4) a Recepción (9)
+POST {{base}}/stock/transferir
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"producto_id": 5, "ubicacion_origen_id": 4, "ubicacion_destino_id": 9, "cantidad": 2, "motivo": "Solicitud Recepción"}
+
+### 12. Salida de 1 mouse USB desde Recepción (9)
+POST {{base}}/stock/salidas
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"producto_id": 5, "ubicacion_id": 9, "cantidad": 1, "asignado_a": "Ana Torres", "motivo": "Entrega a recepción"}
+
+### 13. Ajuste +2 de cable HDMI en Nivel 2 (4)
+POST {{base}}/stock/ajustes
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"producto_id": 7, "ubicacion_id": 4, "delta": 2, "motivo": "Conteo físico: sobrante"}
+
+### 14. Ajuste -999 (debe fallar con 409: stock insuficiente)
+POST {{base}}/stock/ajustes
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"producto_id": 7, "ubicacion_id": 4, "delta": -999, "motivo": "Prueba de error"}
+
+### 15. Asignar la unidad 3 (laptop SN-LAP-0003) a Recepción (9)
+POST {{base}}/unidades/3/asignar
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"ubicacion_id": 9, "asignado_a": "Ana Torres"}
+
+### 16. Historial de la unidad 3
+GET {{base}}/unidades/3/historial
+Authorization: Bearer {{login.response.body.$.access_token}}
+
+### 17. Devolver la unidad 3 a Estante A - Nivel 1 (3)
+POST {{base}}/unidades/3/devolver
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"ubicacion_id": 3}
+
+### 18. Carga inicial: unidad existente sin factura
+POST {{base}}/inventario-inicial/unidades
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"producto_id": 1, "numero_serie": "SN-LAP-9001", "ubicacion_id": 6, "estado": "en_bodega", "motivo": "Inventario físico inicial"}
+
+### 19. Carga inicial: stock de consumible
+POST {{base}}/inventario-inicial/stock
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"producto_id": 5, "ubicacion_id": 6, "cantidad": 10, "motivo": "Inventario físico inicial"}
+
+### 20. Crear factura nueva (abierta)
+POST {{base}}/facturas
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"proveedor_id": 2, "numero_factura": "F-0100", "fecha_factura": "2026-12-20", "observaciones": "Factura de prueba"}
+
+### 21. Agregar línea serializada con series completas a la factura 4
+POST {{base}}/facturas/4/lineas
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"producto_id": 3, "cantidad": 2, "costo_unitario": "520.00", "ubicacion_destino_id": 3, "series": ["SN-SW-0100", "SN-SW-0101"]}
+
+### 22. Anular la factura 4 con motivo
+POST {{base}}/facturas/4/anular
+Authorization: Bearer {{login.response.body.$.access_token}}
+Content-Type: application/json
+
+{"motivo": "Factura de prueba creada por error"}
+
+### 23. Login como usuario de solo lectura (bodega / 5678)
+# @name login_user
+POST {{base}}/auth/login
+Content-Type: application/x-www-form-urlencoded
+
+username=bodega&password=5678
+
+### 24. Un usuario de solo lectura intenta escribir -> 403
+POST {{base}}/categorias
+Authorization: Bearer {{login_user.response.body.$.access_token}}
+Content-Type: application/json
+
+{"nombre": "No permitido"}
