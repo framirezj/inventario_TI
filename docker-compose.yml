@@ -50,6 +50,7 @@ services:
       - "${APP_PORT:-80}:80"
     networks:
       - inventario_net
+      - cesfam
 
 volumes:
   postgres_data:
@@ -57,3 +58,5 @@ volumes:
 networks:
   inventario_net:
     driver: bridge
+  cesfam:
+    external: true
