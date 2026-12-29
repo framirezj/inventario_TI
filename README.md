@@ -57,7 +57,7 @@ inventario/
 
 El stack levanta 3 servicios en una red interna:
 - **`db`**: PostgreSQL 17 con volumen persistente (`postgres_data`). No se expone a Internet.
-- **`backend`**: FastAPI (`alembic upgrade head` al iniciar + `uvicorn` con 2 workers, usuario no-root y healthcheck).
+- **`backend`**: FastAPI (`alembic upgrade head` + `scripts/create_admin.py` al iniciar + `uvicorn` con 2 workers, usuario no-root y healthcheck).
 - **`frontend`**: Nginx sirviendo el build estático de Vite y haciendo proxy de `/api/*` → `http://backend:8000/*` (un solo puerto expuesto, sin problemas de CORS).
 
 ### Requisitos
@@ -89,15 +89,16 @@ La aplicación queda disponible en `http://<IP_DEL_SERVIDOR>:<APP_PORT>/` (y el 
 
 > **HTTPS recomendado:** coloca un proxy inverso delante (Caddy, Traefik, Nginx Proxy Manager o Cloudflare Tunnel) apuntando al `APP_PORT` para servir la app bajo `https://`.
 
-### Primera carga de usuarios / datos de prueba
+### Usuario administrador inicial y datos de prueba
 
-El contenedor **no** ejecuta `seed.py` automáticamente para evitar sobrescribir datos en producción.
+El contenedor **no** ejecuta `seed.py` (para no cargar datos mock en producción). En su lugar, al arrancar ejecuta automáticamente `python scripts/create_admin.py`:
+- Lee `ADMIN_USERNAME`, `ADMIN_PIN` y `ADMIN_NOMBRE` desde `.env`.
+- Es **idempotente**: si ese usuario ya existe, no lo toca ni falla.
 
-- **Para cargar datos de demostración (solo la primera vez, si la BD está vacía):**
-  ```bash
-  docker compose exec backend python seed.py
-  ```
-- **Para crear únicamente el usuario admin inicial (sin datos mock):** puedes ejecutar `seed.py` en una base de pruebas o insertar tu usuario admin con el hash Argon2 desde `python -c` dentro del contenedor `backend`.
+Si además quieres cargar datos de demostración en una BD vacía (solo pruebas):
+```bash
+docker compose exec backend python seed.py
+```
 
 ### Comandos útiles en el servidor
 
